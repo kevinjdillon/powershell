@@ -3,9 +3,12 @@
     Creates a bootable UEFI USB drive from an ISO file to install Windows
 .DESCRIPTION
     This script creates a bootable USB drive from a specified ISO file.
+    Run PowerShell as Administrator. The ISO path is validated before the disk is erased.
 .NOTES
     Created: 2026-03-31
 #>
+
+#Requires -RunAsAdministrator
 
 # Get available disks and display them
 $disks = Get-Disk | Where-Object { -not $_.IsSystem } | Select-Object -Property Number, @{Name="Size(GB)";Expression={[math]::Round($_.Size/1GB,2)}}, Manufacturer, Model, IsSystem
@@ -33,6 +36,19 @@ do {
     }
 } while ($true)
 
+# Get and validate the ISO file path before erasing the selected disk
+do {
+    $isoPath = (Read-Host "Enter the full path to the Windows Server 2025 ISO file (e.g., C:\ISOs\WindowsServer2025.iso)") -replace '[''"]', ''
+    $isoPath = $isoPath.Trim()
+    if ($isoPath -and (Test-Path -LiteralPath $isoPath -PathType Leaf) -and
+        [System.IO.Path]::GetExtension($isoPath) -ieq '.iso') {
+        $isoPath = (Resolve-Path -LiteralPath $isoPath -ErrorAction Stop).ProviderPath
+        break
+    }
+
+    Write-Host "Invalid ISO path! Enter the path to an existing .iso file." -ForegroundColor Red
+} while ($true)
+
 # Confirm the selection
 Write-Host "Enter 'Y' to confirm that you want to erase all data on this disk: " -ForegroundColor Yellow -NoNewline
 $confirm = Read-Host
@@ -58,13 +74,6 @@ Format-Volume `
 
 # Capture USB drive letter
 $usbDriveLetter = ($usbPartition | Get-Volume).DriveLetter
-
-# Get ISO file path from user
-$isoPath = Read-Host "Enter the full path to the Windows Server 2025 ISO file (e.g., C:\ISOs\WindowsServer2025.iso)"
-if (-not (Test-Path $isoPath)) {
-    Write-Host "ISO file not found at the specified path!" -ForegroundColor Red
-    exit
-}   
 
 # Mount the ISO file
 $iso = Mount-DiskImage -ImagePath $isoPath -PassThru
